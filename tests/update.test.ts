@@ -592,6 +592,56 @@ describe('Update Cleanup Unit Tests', () => {
         expect(out).toContain('skill-b (No skill path recorded)');
         expect(out).not.toContain('All global skills are up to date');
       });
+
+      const unreachable: skillLock.SkillLockEntry = {
+        source: 'https://git.example.com/gone/repo.git',
+        sourceUrl: 'https://git.example.com/gone/repo.git',
+        skillPath: 'skills/skill-c/SKILL.md',
+        sourceType: 'git',
+        skillFolderHash: 'same',
+        installedAt: '',
+        updatedAt: '',
+      };
+
+      it('counts a source that cannot be fetched as a failure', async () => {
+        vi.mocked(blob.getSkillFolderHashFromTree).mockReturnValue('same');
+        vi.mocked(git.cloneRepo).mockRejectedValueOnce(new Error('offline'));
+        let result: Awaited<ReturnType<typeof updateGlobalSkills>> | undefined;
+
+        const out = await output({ 'skill-a': checked, 'skill-c': unreachable }, async () => {
+          result = await updateGlobalSkills({ yes: true });
+        });
+
+        expect(result).toMatchObject({ successCount: 0, failCount: 1 });
+        expect(out).toContain(`Failed to check skills from ${unreachable.source}`);
+        expect(out).not.toContain('All global skills are up to date');
+      });
+
+      it('counts a source whose clone cannot be read as a failure', async () => {
+        vi.mocked(git.cloneRepo).mockResolvedValueOnce('/tmp/repo');
+        vi.mocked(skills.discoverSkills).mockRejectedValueOnce(new Error('unreadable'));
+        let result: Awaited<ReturnType<typeof updateGlobalSkills>> | undefined;
+
+        const out = await output({ 'skill-c': unreachable }, async () => {
+          result = await updateGlobalSkills({ yes: true });
+        });
+
+        expect(result).toMatchObject({ successCount: 0, failCount: 1 });
+        expect(out).not.toContain('All global skills are up to date');
+      });
+
+      it.each(['update', 'check'] as const)(
+        'exits with 1 from global %s when a source cannot be fetched',
+        async (mode) => {
+          vi.mocked(git.cloneRepo).mockRejectedValueOnce(new Error('offline'));
+
+          const out = await output({ 'skill-c': unreachable }, () => runUpdate(['-g', '-y'], mode));
+
+          expect(process.exitCode).toBe(1);
+          expect(out).toContain('Failed to update 1 skill(s)');
+          expect(out).not.toContain('All global skills are up to date');
+        }
+      );
     });
   });
 

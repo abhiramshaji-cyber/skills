@@ -341,12 +341,13 @@ describe('processWellKnownUpdates in check mode', () => {
     );
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
 
-    await processWellKnownUpdates(
+    const result = await processWellKnownUpdates(
       new Map([[BASE_URL, [{ name: 'alpha-skill', digest: DIGEST_A }]]]),
       false,
       { reportOutdated: () => {} }
     );
 
+    expect(result.failCount).toBe(1);
     const output = log.mock.calls.map(([line]) => String(line ?? '')).join('\n');
     expect(output).toContain(`Failed to check skills from ${BASE_URL}`);
     expect(output).toContain('SKILLS_WELLKNOWN_INDEX_TOO_LARGE');
